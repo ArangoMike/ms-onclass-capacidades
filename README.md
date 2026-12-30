@@ -44,6 +44,11 @@ El servicio queda en `http://localhost:8082`, PostgreSQL en el puerto 5434 y la 
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
 | POST | `/api/v1/capabilities` | `ADMIN` | Registra una capacidad con sus tecnologías |
+| GET | `/api/v1/capabilities` | `ADMIN` | Lista las capacidades por páginas, con los nombres de sus tecnologías |
+
+El token es un JWT firmado con RS256 que lleva el rol en el claim `roles`, por ejemplo `["ADMIN"]`. Los errores tienen la forma `{"code": "...", "message": "..."}`.
+
+### Registrar una capacidad
 
 ```json
 {
@@ -52,8 +57,6 @@ El servicio queda en `http://localhost:8082`, PostgreSQL en el puerto 5434 y la 
   "technologyIds": [1, 2, 3]
 }
 ```
-
-El token es un JWT firmado con RS256 que lleva el rol en el claim `roles`, por ejemplo `["ADMIN"]`.
 
 | Estado | Cuándo |
 |---|---|
@@ -65,13 +68,54 @@ El token es un JWT firmado con RS256 que lleva el rol en el claim `roles`, por e
 | 415 | El contenido no es JSON |
 | 503 | `ms-onclass-tecnologias` falla o no responde a tiempo; la capacidad no se guarda |
 
-Los errores tienen la forma `{"code": "...", "message": "..."}`.
+### Listar capacidades
+
+`GET /api/v1/capabilities?page=0&size=10&sortBy=technologyCount&direction=desc`
+
+| Parámetro | Valores | Por defecto |
+|---|---|---|
+| `page` | Desde 0 | 0 |
+| `size` | De 1 a 20 | 10 |
+| `sortBy` | `name` o `technologyCount` | `name` |
+| `direction` | `asc` o `desc` | `asc` |
+
+```json
+{
+  "content": [
+    {
+      "id": 1,
+      "name": "Backend",
+      "description": "Desarrollo de servicios y APIs",
+      "technologies": [
+        { "id": 1, "name": "Java" },
+        { "id": 2, "name": "Spring" },
+        { "id": 3, "name": "Docker" }
+      ]
+    }
+  ],
+  "page": 0,
+  "size": 10,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+| Estado | Cuándo |
+|---|---|
+| 200 | Página de capacidades; si no hay datos en esa página, `content` llega vacío |
+| 400 | Página negativa o no numérica, tamaño fuera de rango u orden no permitido |
+| 401 | Token ausente, inválido o vencido |
+| 403 | El usuario no es administrador |
+| 503 | `ms-onclass-tecnologias` falla o no responde a tiempo |
 
 ## Decisiones
 
 - **Rutas versionadas:** los endpoints de negocio cuelgan de `/api/v1`, así un cambio incompatible puede salir en `/api/v2` sin romper a quien ya consume la API.
 - **La relación vive en este servicio:** la capacidad exige entre 3 y 20 tecnologías, así que guarda su lista en `capability_technologies`. Como la tecnología está en otra base, no hay llave foránea y su existencia se verifica por HTTP.
 - **Una sola llamada:** se consultan todas las tecnologías con `GET /api/v1/technologies?ids=`, después de validar los datos y el nombre.
+- **Listado sin consultas repetidas:** una consulta trae la página con los ids de sus tecnologías, otra el total, y una sola llamada HTTP trae los nombres. La cantidad no crece con el tamaño de la página.
+- **Máximo 20 capacidades por página:** son hasta 400 ids en la URL de esa llamada, que debe caber en los 4096 caracteres que Netty acepta por defecto.
+- **Orden en español:** los nombres se ordenan con la collation `es-x-icu` de PostgreSQL, así "Ámbito" va antes que "Backend". Los empates por cantidad se resuelven por nombre.
 - **Mismo token:** la llamada reenvía el JWT del administrador, sin credenciales propias entre servicios.
 - **Todo o nada:** la capacidad y sus tecnologías se guardan en una transacción reactiva dentro del adaptador. La llamada HTTP ocurre antes, para no retener una conexión de la base mientras se espera.
 - **Reglas en el dominio:** se validan en `Capability`, sin repetirlas en el DTO.

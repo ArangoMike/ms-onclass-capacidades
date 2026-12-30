@@ -48,7 +48,7 @@ public class GlobalExceptionHandler implements WebExceptionHandler {
         log.warn("No fue posible consultar las tecnologías", error);
         return errorResponseWriter.write(exchange, HttpStatus.SERVICE_UNAVAILABLE,
                 new ErrorResponse("TECHNOLOGIES_UNAVAILABLE",
-                        "No fue posible validar las tecnologías. Intenta de nuevo más tarde"));
+                        "No fue posible consultar las tecnologías. Intenta de nuevo más tarde"));
     }
 
     private Mono<Void> writeUnexpectedError(ServerWebExchange exchange, Throwable error) {
